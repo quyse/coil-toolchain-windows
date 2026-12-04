@@ -30,7 +30,6 @@ in mkCmakePkg {
 
 This uses multiple third-party projects:
 
-* [Packer](https://www.packer.io/) - the tool for VM provisioning
 * [QEMU](https://www.qemu.org/) - for VMs on Linux
 * [Wine](https://www.winehq.org/) - for running Windows binaries on Linux
 * [chef/bento](https://github.com/chef/bento) - for maintained Windows autounattend scripts

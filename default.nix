@@ -8,13 +8,11 @@
 toolchain-windows = rec {
   qemu = pkgs.qemu_kvm;
   libguestfs = pkgs.libguestfs-with-appliance;
-  # pre-BSL version of packer
-  packer = pkgs.callPackage ./packer.nix {};
   ovmf = pkgs.OVMFFull.fd;
   inherit (pkgs) swtpm;
 
   inherit (import ./windows.nix {
-    inherit pkgs qemu libguestfs packer ovmf swtpm msvc dotnet fixeds;
+    inherit pkgs qemu libguestfs ovmf swtpm msvc dotnet fixeds;
   }) runPackerStep mkWindows;
 
   windows = mkWindows {};
