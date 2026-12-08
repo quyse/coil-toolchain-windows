@@ -1,8 +1,8 @@
 {
   "fetchgit": {
     "https://github.com/Kitware/CMake.git#release": {
-      "rev": "3de6c60a8614fa9682e844b988ea9a107760f9b0",
-      "sha256": "16lqqs5ghw0q2ag3w8chjwhhfz5ig6rqypi6z4bq683r3w6p28s0",
+      "rev": "4e664a5f4e92cc2de21fc17ba6e2cbe0189729ff",
+      "sha256": "0ij5zn29xp88h4zmaydalb28720pczqywp11fn79bq3l9ip50bp0",
       "url": "https://github.com/Kitware/CMake.git"
     },
     "https://github.com/microsoft/msix-packaging.git": {
@@ -35,8 +35,8 @@
       "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/8.0.34/dotnet-runtime-8.0.34-win-x64.zip"
     },
     "https://aka.ms/dotnet/9.0/dotnet-runtime-win-x64.zip": {
-      "etag": "\"0x8DF4946F8E030D0\"",
-      "last-modified": "Mon, 23 Nov 2026 09:48:48 GMT",
+      "etag": "\"0x8DF547191F7ABA1\"",
+      "last-modified": "Mon, 07 Dec 2026 14:51:26 GMT",
       "name": "dotnet-runtime-9.0.23-win-x64.zip",
       "sha256": "189zsa71cziphhw97ghf0zf9ybvbxsgrkn6vhfgc3hqg6a7hnvh7",
       "url": "https://builds.dotnet.microsoft.com/dotnet/Runtime/9.0.23/dotnet-runtime-9.0.23-win-x64.zip"
