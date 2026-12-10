@@ -109,59 +109,55 @@ in rec {
         else "qemu-img create -f qcow2 build/packer-qemu ${lib.escapeShellArg diskSize}"
       }
     fi
-    rm -f winrm.sock vnc.socket
-    qemuArgs=(
-      -name ${lib.escapeShellArg name}
-      -m ${toString memory}
-      -smp "cores=''${NIX_BUILD_CORES:-1},sockets=1,threads=1"
-      -netdev "user,id=net0,hostfwd=unix:$PWD/winrm.sock-:5985"
-      -device virtio-net-pci,netdev=net0
-      ${lib.optionalString headless ''
-      -vnc unix:vnc.socket
-      ''}
-      # https://www.qemu.org/docs/master/system/i386/hyperv.html
-      -cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_time,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies
-      -machine type=q35,accel=kvm
-      # virtio-scsi for hdds
-      -device virtio-scsi-pci,id=scsi0
-      # AHCI for cdroms
-      -device ahci,id=ahci1
-      # main ssd
-      -drive file=build/packer-qemu,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd0
-      -device scsi-hd,bus=scsi0.0,lun=0,drive=drive-hd0,id=hd0,bootindex=0,rotation_rate=1
-      # extra ssd
-      -drive file=extraMount.qcow2,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd1
-      -device scsi-hd,bus=scsi0.0,lun=1,drive=drive-hd1,id=hd1,bootindex=1,rotation_rate=1
-      # UEFI
-      -drive if=pflash,format=raw,readonly=on,file=${ovmf}/FV/OVMF_CODE.ms.fd
-      -drive if=pflash,format=raw,file=VARS.fd
-      # TPM
-      -chardev socket,id=chrtpm,path=tpm.sock
-      -tpmdev emulator,id=tpm0,chardev=chrtpm
-      -device tpm-tis,tpmdev=tpm0
-      # better controls for debugging
-      -usb -device usb-tablet
-      ${lib.concatStrings (lib.imap0 (index: iso: ''
-      -drive file=${lib.escapeShellArg iso},if=none,format=${if lib.hasSuffix ".qcow2" iso then "qcow2" else "raw"},media=cdrom,id=drive-cd${toString index}
-      -device ide-cd,bus=ahci1.${toString index},drive=drive-cd${toString index},id=cd${toString index},bootindex=${toString (index + 2)}
-      '') cdromIsos)}
-      ${lib.optionalString (floppyDirectory != null) ''
-      -drive file=fat:floppy:${lib.escapeShellArg floppyDirectory},format=raw,readonly=on,if=none,id=floppy0
-      -device isa-fdc,id=fdc0
-      -device floppy,bus=fdc0.0,drive=floppy0
-      ''}
-    )
-    qemu-system-x86_64 "''${qemuArgs[@]}" &
+    qemu-system-x86_64 \
+      -smp "cores=''${NIX_BUILD_CORES:-1},sockets=1,threads=1" \
+      -netdev "user,id=net0,hostfwd=unix:$PWD/winrm.sock-:5985" \
+      ${lib.escapeShellArgs (lib.concatLists (
+        let
+          qemuargs = [
+            # https://www.qemu.org/docs/master/system/i386/hyperv.html
+            [ "-cpu" "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_time,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies" ]
+            [ "-machine" "type=q35,accel=kvm" ]
+            # virtio-scsi for hdds
+            [ "-device" "virtio-scsi-pci,id=scsi0" ]
+            # ACHI for cdroms
+            [ "-device" "ahci,id=ahci1" ]
+            # main ssd
+            [ "-drive" "file=build/packer-qemu,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd0" ]
+            [ "-device" "scsi-hd,bus=scsi0.0,lun=0,drive=drive-hd0,id=hd0,bootindex=0,rotation_rate=1" ]
+            # extra ssd
+            [ "-drive" "file=extraMount.qcow2,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd1" ]
+            [ "-device" "scsi-hd,bus=scsi0.0,lun=1,drive=drive-hd1,id=hd1,bootindex=1,rotation_rate=1" ]
+            # UEFI
+            [ "-drive" "if=pflash,format=raw,readonly=on,file=${ovmf}/FV/OVMF_CODE.ms.fd" ]
+            [ "-drive" "if=pflash,format=raw,file=VARS.fd" ]
+            # TPM
+            [ "-chardev" "socket,id=chrtpm,path=tpm.sock" ]
+            [ "-tpmdev" "emulator,id=tpm0,chardev=chrtpm" ]
+            [ "-device" "tpm-tis,tpmdev=tpm0" ]
+            # better controls for debugging
+            [ "-usb" ] [ "-device" "usb-tablet" ]
+          ] ++
+          # cdroms
+          lib.concatLists (lib.imap0 (index: iso: [
+            [ "-drive" "file=${iso},if=none,format=${if lib.hasSuffix ".qcow2" iso then "qcow2" else "raw"},media=cdrom,id=drive-cd${toString index}" ]
+            [ "-device" "ide-cd,bus=ahci1.${toString index},drive=drive-cd${toString index},id=cd${toString index},bootindex=${toString (index + 2)}" ]
+          ]) cdromIsos) ++
+          # floppy
+          lib.optionals (floppyDirectory != null) [
+            [ "-drive" "file=fat:floppy:${floppyDirectory},format=raw,readonly=on,if=none,id=floppy0" ]
+            [ "-device" "isa-fdc,id=fdc0" ]
+            [ "-device" "floppy,bus=fdc0.0,drive=floppy0" ]
+          ];
+        in [
+          [ "-name" name ]
+          [ "-m" (toString memory) ]
+          [ "-device" "virtio-net-pci,netdev=net0" ]
+        ] ++ lib.optionals headless [
+          [ "-vnc" "unix:vnc.socket" ]
+        ] ++ qemuargs
+      ))} &
     QEMU_PID=$!
-    cleanup_qemu() {
-      [ -n "''${WATCHDOG_PID:-}" ] && kill "$WATCHDOG_PID" 2>/dev/null || true
-      if kill -0 "$QEMU_PID" 2>/dev/null; then
-        kill "$QEMU_PID" 2>/dev/null || true
-        wait "$QEMU_PID" 2>/dev/null || true
-      fi
-      rm -f winrm.sock vnc.socket
-    }
-    trap cleanup_qemu EXIT
 
     # username and password are fixed in autounattend.xml
     python ${./run-vm-step.py} \
@@ -169,30 +165,12 @@ in rec {
       --password vagrant \
       --timeout 120m \
       --shutdown-command 'shutdown /s /t 5 /f /d p:4:1 /c "VM Step Shutdown"' \
+      --shutdown-timeout 15m \
       --qemu-pid "$QEMU_PID" \
       "$PWD/winrm.sock" \
       ${pkgs.writeText "${name}.provisioners.json" (builtins.toJSON provisioners)}
 
-    echo 'Waiting for VM to shut down...'
-    (
-      trap 'kill $SLEEP_PID 2>/dev/null || true; exit 0' TERM
-      sleep 900 &
-      SLEEP_PID=$!
-      wait "$SLEEP_PID"
-      echo 'Timed out waiting for VM to shut down!' >&2
-      kill "$QEMU_PID" 2>/dev/null || true
-    ) &
-    WATCHDOG_PID=$!
-    QEMU_RC=0
-    wait "$QEMU_PID" || QEMU_RC=$?
-    kill "$WATCHDOG_PID" 2>/dev/null || true
-    wait "$WATCHDOG_PID" 2>/dev/null || true
-    trap - EXIT
-    rm -f winrm.sock vnc.socket
-    if [ "$QEMU_RC" -ne 0 ]; then
-      echo "QEMU exited with code $QEMU_RC" >&2
-      exit "$QEMU_RC"
-    fi
+    wait "$QEMU_PID"
     ${lib.optionalString (extraMount != null && extraMountOut) ''
       echo 'Copying extra mount data out...'
       mkdir ${extraMountArg}

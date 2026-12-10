@@ -117,25 +117,40 @@ def make_protocol(sock_path, username, password, read_timeout_sec=30, operation_
     return proto
 
 
-def check_qemu_alive(qemu_pid):
-    if qemu_pid is None:
-        return
+def is_qemu_alive(qemu_pid):
     try:
         os.kill(qemu_pid, 0)
     except ProcessLookupError:
-        raise RuntimeError(f"QEMU (pid {qemu_pid}) exited unexpectedly") from None
+        return False
     except PermissionError:
-        return
+        return True
     if os.path.isdir("/proc"):
         try:
             with open(f"/proc/{qemu_pid}/status", "r", encoding="utf-8") as f:
                 for line in f:
-                    if line.startswith("State:") and "Z" in line:
-                        raise RuntimeError(f"QEMU (pid {qemu_pid}) exited unexpectedly")
+                    if line.startswith("State:") and line.split()[1] in ("Z", "X"):
+                        return False
         except FileNotFoundError:
-            raise RuntimeError(f"QEMU (pid {qemu_pid}) exited unexpectedly") from None
+            return False
         except OSError:
             pass
+    return True
+
+
+def check_qemu_alive(qemu_pid):
+    if qemu_pid is not None and not is_qemu_alive(qemu_pid):
+        raise RuntimeError(f"QEMU (pid {qemu_pid}) exited unexpectedly")
+
+
+def wait_for_qemu_exit(qemu_pid, timeout_sec):
+    log("Waiting for VM to shut down...")
+    deadline = time.monotonic() + timeout_sec
+    while is_qemu_alive(qemu_pid):
+        if time.monotonic() >= deadline:
+            raise TimeoutError(
+                f"Timed out after {timeout_sec:.0f}s waiting for VM to shut down"
+            )
+        time.sleep(1.0)
 
 
 def _run_in_shell(proto, shell_id, command, arguments=(), stream=True, qemu_pid=None):
@@ -479,6 +494,7 @@ def main():
         "--shutdown-command",
         default='shutdown /s /t 5 /f /d p:4:1 /c "VM Step Shutdown"',
     )
+    parser.add_argument("--shutdown-timeout", default="15m")
     parser.add_argument("--qemu-pid", type=int, default=None)
     args = parser.parse_args()
 
@@ -536,6 +552,8 @@ def main():
             )
         except WINRM_TRANSIENT_ERRORS:
             pass
+        if args.qemu_pid is not None:
+            wait_for_qemu_exit(args.qemu_pid, parse_duration(args.shutdown_timeout))
 
 
 if __name__ == "__main__":
