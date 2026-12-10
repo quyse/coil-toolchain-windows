@@ -322,7 +322,7 @@ def wait_for_winrm(
                 check_qemu_alive(qemu_pid)
                 err_msg = f"{type(exc).__name__}: {exc}"
 
-        if now - last_log >= 30.0:
+        if now - last_log >= 60.0:
             remaining = max(0.0, deadline - now)
             log(f"Waiting for WinRM (attempt {attempt}, {remaining:.0f}s left): {err_msg}")
             last_log = now

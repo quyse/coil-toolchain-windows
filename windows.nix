@@ -14,11 +14,6 @@ let
     ${line}
   '') lines);
 
-  pythonWinrm = pkgs.python3.withPackages (ps: [
-    ps.pywinrm
-    ps.requests-unixsocket2
-  ]);
-
 in rec {
   runPackerStep =
     { name
@@ -33,11 +28,7 @@ in rec {
     , cdromIsos ? []
     , floppyDirectory ? null
     , beforeScript ? ""
-    , afterScript ? ''
-        mkdir $out
-        mv build/packer-qemu $out/image.qcow2
-        mv VARS.fd tpm $out/
-      ''
+    , afterScript ? null
     , outputHash ? null
     , outputHashAlgo ? "sha256"
     , headless ? true # set to false to run VM with UI for debugging
@@ -53,12 +44,17 @@ in rec {
         part-set-mbr-id /dev/disk/guestfs/extraMount 1 07 : \
         mkfs ntfs /dev/disk/guestfs/extraMount1'';
     extraMountArg = lib.escapeShellArg extraMount;
+    imageOut = afterScript == null;
+    imagePrefix = lib.optionalString imageOut "$out/";
   in pkgs.runCommand name (
     {
       nativeBuildInputs = [
         qemu
         libguestfs
-        pythonWinrm
+        (pkgs.python3.withPackages (ps: [
+          ps.pywinrm
+          ps.requests-unixsocket2
+        ]))
         swtpm
       ];
       requiredSystemFeatures = ["kvm"];
@@ -74,6 +70,10 @@ in rec {
     }
   ) ''
     export HOME="$(mktemp -d)" # fix guestfish warning
+    ${lib.optionalString imageOut ''
+      mkdir $out
+    ''}
+
     echo 'Executing beforeScript...'
     ${beforeScript}
     ${if extraMount != null && extraMountIn then ''
@@ -87,90 +87,84 @@ in rec {
       echo 'Creating extra mount...'
       ${guestfishCmd}
     ''}
+
+    ${if disk != null
+      then "qemu-img create -f qcow2 -b ${disk}/image.qcow2 -F qcow2 ${imagePrefix}image.qcow2"
+      else "qemu-img create -f qcow2 ${imagePrefix}image.qcow2 ${lib.escapeShellArg diskSize}"
+    }
+    if [ ! -f ${imagePrefix}VARS.fd ]
+    then
+      cp --no-preserve=mode ${if disk != null then "${disk}/VARS.fd" else "${ovmf}/FV/OVMF_VARS.ms.fd"} ${imagePrefix}VARS.fd
+    fi
+
     echo 'Starting swtpm...'
-    if [ ! -d tpm ]
+    if [ ! -d ${imagePrefix}tpm ]
     then
       ${if disk != null
-        then "cp -r --no-preserve=mode ${disk}/tpm tpm"
-        else "mkdir tpm"
+        then "cp -r --no-preserve=mode ${disk}/tpm ${imagePrefix}tpm"
+        else "mkdir ${imagePrefix}tpm"
       }
     fi
-    swtpm socket --tpm2 --tpmstate dir=tpm --ctrl type=unixio,path=tpm.sock --daemon --terminate
+    swtpm socket --tpm2 --tpmstate dir=${imagePrefix}tpm --ctrl type=unixio,path=tpm.sock --daemon --terminate
+
     echo 'Starting VM...'
-    if [ ! -f VARS.fd ]
-    then
-      cp --no-preserve=mode ${if disk != null then "${disk}/VARS.fd" else "${ovmf}/FV/OVMF_VARS.ms.fd"} ./VARS.fd
-    fi
-    mkdir -p build
-    if [ ! -f build/packer-qemu ]
-    then
-      ${if disk != null
-        then "qemu-img create -f qcow2 -b ${disk}/image.qcow2 -F qcow2 build/packer-qemu"
-        else "qemu-img create -f qcow2 build/packer-qemu ${lib.escapeShellArg diskSize}"
-      }
-    fi
-    qemu-system-x86_64 \
-      -smp "cores=''${NIX_BUILD_CORES:-1},sockets=1,threads=1" \
-      -netdev "user,id=net0,hostfwd=unix:$PWD/winrm.sock-:5985" \
-      ${lib.escapeShellArgs (lib.concatLists (
-        let
-          qemuargs = [
-            # https://www.qemu.org/docs/master/system/i386/hyperv.html
-            [ "-cpu" "host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_time,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies" ]
-            [ "-machine" "type=q35,accel=kvm" ]
-            # virtio-scsi for hdds
-            [ "-device" "virtio-scsi-pci,id=scsi0" ]
-            # ACHI for cdroms
-            [ "-device" "ahci,id=ahci1" ]
-            # main ssd
-            [ "-drive" "file=build/packer-qemu,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd0" ]
-            [ "-device" "scsi-hd,bus=scsi0.0,lun=0,drive=drive-hd0,id=hd0,bootindex=0,rotation_rate=1" ]
-            # extra ssd
-            [ "-drive" "file=extraMount.qcow2,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd1" ]
-            [ "-device" "scsi-hd,bus=scsi0.0,lun=1,drive=drive-hd1,id=hd1,bootindex=1,rotation_rate=1" ]
-            # UEFI
-            [ "-drive" "if=pflash,format=raw,readonly=on,file=${ovmf}/FV/OVMF_CODE.ms.fd" ]
-            [ "-drive" "if=pflash,format=raw,file=VARS.fd" ]
-            # TPM
-            [ "-chardev" "socket,id=chrtpm,path=tpm.sock" ]
-            [ "-tpmdev" "emulator,id=tpm0,chardev=chrtpm" ]
-            [ "-device" "tpm-tis,tpmdev=tpm0" ]
-            # better controls for debugging
-            [ "-usb" ] [ "-device" "usb-tablet" ]
-          ] ++
-          # cdroms
-          lib.concatLists (lib.imap0 (index: iso: [
-            [ "-drive" "file=${iso},if=none,format=${if lib.hasSuffix ".qcow2" iso then "qcow2" else "raw"},media=cdrom,id=drive-cd${toString index}" ]
-            [ "-device" "ide-cd,bus=ahci1.${toString index},drive=drive-cd${toString index},id=cd${toString index},bootindex=${toString (index + 2)}" ]
-          ]) cdromIsos) ++
-          # floppy
-          lib.optionals (floppyDirectory != null) [
-            [ "-drive" "file=fat:floppy:${floppyDirectory},format=raw,readonly=on,if=none,id=floppy0" ]
-            [ "-device" "isa-fdc,id=fdc0" ]
-            [ "-device" "floppy,bus=fdc0.0,drive=floppy0" ]
-          ];
-        in [
-          [ "-name" name ]
-          [ "-m" (toString memory) ]
-          [ "-device" "virtio-net-pci,netdev=net0" ]
-        ] ++ lib.optionals headless [
-          [ "-vnc" "unix:vnc.socket" ]
-        ] ++ qemuargs
-      ))} &
+    qemu-system-x86_64 ${lib.concatStringsSep " " ([
+      "-name ${name}"
+      # https://www.qemu.org/docs/master/system/i386/hyperv.html
+      "-cpu host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_vpindex,hv_runtime,hv_time,hv_synic,hv_stimer,hv_tlbflush,hv_ipi,hv_frequencies"
+      "-machine type=q35,accel=kvm"
+      "-smp cores=$NIX_BUILD_CORES,sockets=1,threads=1"
+      "-m ${toString memory}"
+      # virtio-scsi for hdds
+      "-device virtio-scsi-pci,id=scsi0"
+      # ACHI for cdroms
+      "-device ahci,id=ahci1"
+      # main ssd
+      "-drive file=${imagePrefix}image.qcow2,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd0"
+      "-device scsi-hd,bus=scsi0.0,lun=0,drive=drive-hd0,id=hd0,bootindex=0,rotation_rate=1"
+      # extra ssd
+      "-drive file=extraMount.qcow2,if=none,cache=unsafe,discard=unmap,detect-zeroes=unmap,format=qcow2,id=drive-hd1"
+      "-device scsi-hd,bus=scsi0.0,lun=1,drive=drive-hd1,id=hd1,bootindex=1,rotation_rate=1"
+      # UEFI
+      "-drive if=pflash,format=raw,readonly=on,file=${ovmf}/FV/OVMF_CODE.ms.fd"
+      "-drive if=pflash,format=raw,file=${imagePrefix}VARS.fd"
+      # TPM
+      "-chardev socket,id=chrtpm,path=tpm.sock"
+      "-tpmdev emulator,id=tpm0,chardev=chrtpm"
+      "-device tpm-tis,tpmdev=tpm0"
+      # better controls for debugging
+      "-usb -device usb-tablet"
+      # network
+      "-device virtio-net-pci,netdev=net0"
+      "-netdev user,id=net0,hostfwd=unix:$PWD/winrm.sock-:5985"
+    ] ++
+    # cdroms
+    lib.concatLists (lib.imap0 (index: iso: [
+      "-drive file=${iso},if=none,format=${if lib.hasSuffix ".qcow2" iso then "qcow2" else "raw"},media=cdrom,id=drive-cd${toString index}"
+      "-device ide-cd,bus=ahci1.${toString index},drive=drive-cd${toString index},id=cd${toString index},bootindex=${toString (index + 2)}"
+    ]) cdromIsos) ++
+    # floppy
+    lib.optionals (floppyDirectory != null) [
+      "-drive file=fat:floppy:${floppyDirectory},format=raw,readonly=on,if=none,id=floppy0"
+      "-device isa-fdc,id=fdc0"
+      "-device floppy,bus=fdc0.0,drive=floppy0"
+    ] ++
+    lib.optionals headless [
+      "-vnc unix:vnc.socket"
+    ]
+    )} &
     QEMU_PID=$!
 
     # username and password are fixed in autounattend.xml
     python ${./run-vm-step.py} \
       --username vagrant \
       --password vagrant \
-      --timeout 120m \
-      --shutdown-command 'shutdown /s /t 5 /f /d p:4:1 /c "VM Step Shutdown"' \
-      --shutdown-timeout 15m \
       --qemu-pid "$QEMU_PID" \
       "$PWD/winrm.sock" \
-      ${pkgs.writeText "${name}.provisioners.json" (builtins.toJSON provisioners)}
+      ${pkgs.writeText "provisioners.json" (builtins.toJSON provisioners)}
 
     wait "$QEMU_PID"
+
     ${lib.optionalString (extraMount != null && extraMountOut) ''
       echo 'Copying extra mount data out...'
       mkdir ${extraMountArg}
@@ -182,8 +176,11 @@ in rec {
     ''}
     echo 'Clearing extra mount...'
     rm extraMount.qcow2
-    echo 'Executing afterScript...'
-    ${afterScript}
+
+    ${lib.optionalString (afterScript != null) ''
+      echo 'Executing afterScript...'
+      ${afterScript}
+    ''}
   '';
 
   mkWindows = { version ? "2025" }: rec {
