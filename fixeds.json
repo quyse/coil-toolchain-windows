@@ -1,8 +1,8 @@
 {
   "fetchgit": {
     "https://github.com/Kitware/CMake.git#release": {
-      "rev": "f87dd2a0c631cfe92b420ede923c9870f447f8e3",
-      "sha256": "0lasrxm7bwnz73mv19shxv3klxsq9l9i5ypij9py8hkbhhlpd4c9",
+      "rev": "0bca5ed0ddac81c0201c8ff9979e495cf16c7ca0",
+      "sha256": "0fvsphc10xn5a05xzgqg839i0syhvcw3lb6jhqjqzg8sy8x4canp",
       "url": "https://github.com/Kitware/CMake.git"
     },
     "https://github.com/microsoft/msix-packaging.git": {
@@ -13,10 +13,10 @@
   },
   "fetchrelease": {
     "https://github.com/Kitware/CMake#^cmake-[0-9.]+-windows-x86_64\\.zip$": {
-      "asset_id": 768373732,
-      "name": "cmake-4.5.1-windows-x86_64.zip",
-      "sha256": "0323bjqad6q5fvypyrpmjap2mjr0nlba7viz1lz23j2x4kdymrmz",
-      "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip"
+      "asset_id": 902438106,
+      "name": "cmake-4.5.2-windows-x86_64.zip",
+      "sha256": "07fhjr6m706npd06m1hbmh1nsv93aby9f4mcq1i5fq6v8y0b2v0l",
+      "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip"
     }
   },
   "fetchurl": {
