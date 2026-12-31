@@ -1,8 +1,8 @@
 {
   "fetchgit": {
     "https://github.com/Kitware/CMake.git#release": {
-      "rev": "f193b8181a8e36ef749b6f7808d517fd5214cb3d",
-      "sha256": "0djx80q5grr7cicss3bwlc88796r6rxssy9spvjg9axnnr1b5wll",
+      "rev": "e36f2296215498686e8e09367119dda0626c9b3b",
+      "sha256": "0mw13h87x89knf0a08nlvipsj2qwynlrnwmba0pyj9b6kqxavby5",
       "url": "https://github.com/Kitware/CMake.git"
     },
     "https://github.com/microsoft/msix-packaging.git": {
