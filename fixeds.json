@@ -1,7 +1,7 @@
 {
   "fetchgit": {
     "https://github.com/Kitware/CMake.git#release": {
-      "rev": "e36f2296215498686e8e09367119dda0626c9b3b",
+      "rev": "7471d076ccb23a24a8b84b78f926422791b14883",
       "sha256": "0mw13h87x89knf0a08nlvipsj2qwynlrnwmba0pyj9b6kqxavby5",
       "url": "https://github.com/Kitware/CMake.git"
     },
